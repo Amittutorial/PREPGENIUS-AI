@@ -1,21 +1,6 @@
 import fs from 'fs/promises';
 import { createRequire } from 'module';
 import { pathToFileURL } from 'url';
-
-if (typeof (globalThis as Record<string, unknown>).DOMMatrix === 'undefined') {
-  class DOMMatrixPolyfill {
-    a = 1; b = 0; c = 0; d = 1; e = 0; f = 0;
-    m11 = 1; m12 = 0; m21 = 0; m22 = 1; m41 = 0; m42 = 0;
-    is2D = true; isIdentity = true;
-    translate() { return this; }
-    scale() { return this; }
-    rotate() { return this; }
-    multiply() { return this; }
-    transformPoint(p: { x: number; y: number }) { return p; }
-  }
-  (globalThis as Record<string, unknown>).DOMMatrix = DOMMatrixPolyfill;
-}
-
 import * as pdfjsLib from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { createCanvas } from '@napi-rs/canvas';
 import { createWorker } from 'tesseract.js';
@@ -111,25 +96,19 @@ export async function extractPdfPagesWithOcr(
       for (let i = 0; i < pagesNeedingOcr.length; i++) {
         const pageNum = pagesNeedingOcr[i];
         try {
-          let pngBuffer: Buffer | null = null;
-          try {
-            const { createCanvas } = await import('@napi-rs/canvas');
-            const page = await pdfDoc.getPage(pageNum);
-            const viewport = page.getViewport({ scale: 1.8 });
-            const canvas = createCanvas(Math.max(1, Math.ceil(viewport.width)), Math.max(1, Math.ceil(viewport.height)));
-            const ctx = canvas.getContext('2d');
-            await page.render({
-              canvasContext: ctx as unknown as CanvasRenderingContext2D,
-              canvas: canvas as unknown as HTMLCanvasElement,
-              viewport,
-            }).promise;
-            pngBuffer = canvas.toBuffer('image/png');
-          } catch (canvasErr) {
-            console.warn('Canvas rendering skipped for page', pageNum, canvasErr);
-          }
+          const page = await pdfDoc.getPage(pageNum);
+          const viewport = page.getViewport({ scale: 1.8 });
+          const canvas = createCanvas(Math.max(1, Math.ceil(viewport.width)), Math.max(1, Math.ceil(viewport.height)));
+          const ctx = canvas.getContext('2d');
+          await page.render({
+            canvasContext: ctx as unknown as CanvasRenderingContext2D,
+            canvas: canvas as unknown as HTMLCanvasElement,
+            viewport,
+          }).promise;
+          const pngBuffer = canvas.toBuffer('image/png');
 
           let ocrText = '';
-          if (tesseractWorker && pngBuffer) {
+          if (tesseractWorker) {
             try {
               const result = await tesseractWorker.recognize(pngBuffer);
               ocrText = (result.data?.text || '').replace(/\s+/g, ' ').trim();
@@ -138,7 +117,7 @@ export async function extractPdfPagesWithOcr(
             }
           }
 
-          if (ocrText.length < 20 && env.isGeminiConfigured && pngBuffer) {
+          if (ocrText.length < 20 && env.isGeminiConfigured) {
             ocrText = await ocrImageWithGeminiFallback(pngBuffer, pageNum);
           }
 
