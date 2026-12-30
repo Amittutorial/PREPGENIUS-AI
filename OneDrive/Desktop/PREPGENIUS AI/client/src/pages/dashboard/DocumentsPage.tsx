@@ -127,7 +127,6 @@ export const DocumentsPage: React.FC = () => {
         formData,
         {
           signal: controller.signal,
-          headers: { 'Content-Type': 'multipart/form-data' },
           onUploadProgress: (evt) => {
             if (evt.total) {
               setUploadProgress(Math.round((evt.loaded / evt.total) * 100));

@@ -18,14 +18,14 @@ export const SavedQuestionsPage: React.FC = () => {
   const { data: saved = [] } = useQuery<SavedQuestionRecord[]>({
     queryKey: ['saved-questions'],
     queryFn: async () => {
-      const res = await api.get<{ savedQuestions: SavedQuestionRecord[] }>('/saved-questions');
+      const res = await api.get<{ savedQuestions: SavedQuestionRecord[] }>('/mcq/saved');
       return res.data.savedQuestions;
     },
   });
 
   const handleSaveNote = async (id: string) => {
     try {
-      await api.patch(`/saved-questions/${id}`, { notes: noteDraft });
+      await api.patch(`/mcq/saved/${id}`, { notes: noteDraft });
       setEditingNoteId(null);
       await queryClient.invalidateQueries({ queryKey: ['saved-questions'] });
       showToast({ kind: 'success', title: 'Revision note saved' });
@@ -36,7 +36,7 @@ export const SavedQuestionsPage: React.FC = () => {
 
   const handleRemove = async (id: string) => {
     try {
-      await api.delete(`/saved-questions/${id}`);
+      await api.delete(`/mcq/saved/${id}`);
       await queryClient.invalidateQueries({ queryKey: ['saved-questions'] });
       showToast({ kind: 'info', title: 'Removed from saved questions' });
     } catch (err) {

@@ -212,7 +212,7 @@ export interface ExamAttempt {
   passingPercentage: number | null;
   timeTakenSeconds: number;
   durationSeconds: number;
-  status: 'in_progress' | 'completed';
+  status: 'in_progress' | 'completed' | 'expired';
   startedAt: string;
   completedAt?: string;
   answers: AttemptAnswer[];

@@ -49,7 +49,7 @@ export const DownloadsPage: React.FC = () => {
   const { data: mcqSets = [] } = useQuery<MCQSet[]>({
     queryKey: ['mcq-sets'],
     queryFn: async () => {
-      const res = await api.get<{ mcqSets: MCQSet[] }>('/mcqs');
+      const res = await api.get<{ mcqSets: MCQSet[] }>('/mcq/sets');
       return res.data.mcqSets.filter((s) => s.status === 'completed');
     },
   });
@@ -125,7 +125,7 @@ export const DownloadsPage: React.FC = () => {
     }
     setExporting(true);
     try {
-      const res = await api.post<{ download: DownloadRecord }>('/downloads', {
+      const res = await api.post<{ download: DownloadRecord; downloadUrl?: string }>('/downloads', {
         sourceType,
         sourceId,
         format,
@@ -144,7 +144,11 @@ export const DownloadsPage: React.FC = () => {
       });
       await queryClient.invalidateQueries({ queryKey: ['downloads'] });
       showToast({ kind: 'success', title: 'Document generated', message: 'Download starting...' });
-      triggerFileDownload(res.data.download._id);
+      if (res.data.downloadUrl) {
+        window.open(res.data.downloadUrl, '_blank', 'noopener,noreferrer');
+      } else {
+        triggerFileDownload(res.data.download._id);
+      }
     } catch (err) {
       showToast({ kind: 'error', title: 'Export failed', message: getApiErrorMessage(err) });
     } finally {
@@ -152,9 +156,13 @@ export const DownloadsPage: React.FC = () => {
     }
   };
 
-  const triggerFileDownload = (id: string) => {
-    const base = import.meta.env.VITE_API_URL || '/api';
-    window.open(`${base}/downloads/${id}/file`, '_blank');
+  const triggerFileDownload = async (id: string) => {
+    try {
+      const res = await api.get<{ downloadUrl: string }>(`/downloads/${id}/url`);
+      window.open(res.data.downloadUrl, '_blank', 'noopener,noreferrer');
+    } catch (err) {
+      showToast({ kind: 'error', title: 'Download failed', message: getApiErrorMessage(err) });
+    }
   };
 
   const handleDeleteDownload = async (id: string) => {

@@ -72,7 +72,7 @@ export const MockExamsPage: React.FC = () => {
   const { data: mcqSets = [] } = useQuery<MCQSet[]>({
     queryKey: ['mcq-sets'],
     queryFn: async () => {
-      const res = await api.get<{ mcqSets: MCQSet[] }>('/mcqs');
+      const res = await api.get<{ mcqSets: MCQSet[] }>('/mcq/sets');
       return res.data.mcqSets.filter((s) => s.status === 'completed');
     },
   });
@@ -81,7 +81,7 @@ export const MockExamsPage: React.FC = () => {
     queryKey: ['structure', selectedDocIds],
     queryFn: async () => {
       const q = selectedDocIds.length ? `?documentIds=${selectedDocIds.join(',')}` : '';
-      const res = await api.get(`/analyses/structure${q}`);
+      const res = await api.get(`/analysis/structure${q}`);
       return res.data;
     },
   });
@@ -394,8 +394,8 @@ export const MockExamsPage: React.FC = () => {
     );
   }
 
-  // Final Performance Report after Mock Exam Submission
-  if (activeAttempt && activeAttempt.status === 'completed') {
+  // Final Performance Report after Mock Exam Submission or Auto-Expiry
+  if (activeAttempt && (activeAttempt.status === 'completed' || activeAttempt.status === 'expired')) {
     return (
       <div className="space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -407,7 +407,12 @@ export const MockExamsPage: React.FC = () => {
               {activeAttempt.title} — Performance Report
             </h1>
           </div>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
+            {activeAttempt.status === 'expired' && (
+              <Badge tone="amber" className="text-sm px-3 py-1.5">
+                Time Expired • Auto-Submitted
+              </Badge>
+            )}
             <Badge tone={activeAttempt.passed ? 'emerald' : 'rose'} className="text-sm px-4 py-1.5">
               {activeAttempt.passed ? 'PASSED' : 'NEEDS IMPROVEMENT'} (Pass ≥ {activeAttempt.passingPercentage}%)
             </Badge>

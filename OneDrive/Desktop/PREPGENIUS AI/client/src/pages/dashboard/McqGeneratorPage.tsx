@@ -81,7 +81,7 @@ export const McqGeneratorPage: React.FC = () => {
     queryKey: ['structure', selectedDocIds],
     queryFn: async () => {
       const q = selectedDocIds.length ? `?documentIds=${selectedDocIds.join(',')}` : '';
-      const res = await api.get(`/analyses/structure${q}`);
+      const res = await api.get(`/analysis/structure${q}`);
       return res.data;
     },
   });
@@ -89,7 +89,7 @@ export const McqGeneratorPage: React.FC = () => {
   const { data: mcqSets = [] } = useQuery<MCQSet[]>({
     queryKey: ['mcq-sets'],
     queryFn: async () => {
-      const res = await api.get<{ mcqSets: MCQSet[] }>('/mcqs');
+      const res = await api.get<{ mcqSets: MCQSet[] }>('/mcq/sets');
       return res.data.mcqSets;
     },
     refetchInterval: (query) => {
@@ -107,7 +107,7 @@ export const McqGeneratorPage: React.FC = () => {
   const { data: activeDetail } = useQuery<{ mcqSet: MCQSet; questions: MCQQuestion[] }>({
     queryKey: ['mcq-set-detail', activeSetId],
     queryFn: async () => {
-      const res = await api.get(`/mcqs/${activeSetId}`);
+      const res = await api.get(`/mcq/sets/${activeSetId}`);
       return res.data;
     },
     enabled: Boolean(activeSetId),
@@ -132,7 +132,7 @@ export const McqGeneratorPage: React.FC = () => {
         .map((s) => s.trim())
         .filter(Boolean);
 
-      const res = await api.post<{ mcqSet: MCQSet }>('/mcqs/generate', {
+      const res = await api.post<{ mcqSet: MCQSet }>('/mcq/generate', {
         title: title.trim() || undefined,
         subject: subject.trim() || undefined,
         documentIds: selectedDocIds,
@@ -158,7 +158,7 @@ export const McqGeneratorPage: React.FC = () => {
   const handleRegenerateQuestion = async (questionId: string) => {
     setRegeneratingId(questionId);
     try {
-      await api.post(`/mcqs/questions/${questionId}/regenerate`);
+      await api.post(`/mcq/questions/${questionId}/regenerate`);
       await queryClient.invalidateQueries({ queryKey: ['mcq-set-detail', activeSetId] });
       showToast({ kind: 'success', title: 'Question regenerated' });
     } catch (err) {
@@ -170,7 +170,7 @@ export const McqGeneratorPage: React.FC = () => {
 
   const handleToggleSave = async (questionId: string) => {
     try {
-      const res = await api.post<{ saved: boolean }>('/saved-questions/toggle', { questionId });
+      const res = await api.post<{ saved: boolean }>(`/mcq/questions/${questionId}/save`, {});
       await queryClient.invalidateQueries({ queryKey: ['mcq-set-detail', activeSetId] });
       await queryClient.invalidateQueries({ queryKey: ['saved-questions'] });
       showToast({ kind: 'info', title: res.data.saved ? 'Saved to question bank' : 'Removed from saved' });
@@ -184,7 +184,7 @@ export const McqGeneratorPage: React.FC = () => {
     if (!editingQ) return;
     setSavingEdit(true);
     try {
-      await api.patch(`/mcqs/questions/${editingQ._id}`, {
+      await api.patch(`/mcq/questions/${editingQ._id}`, {
         question: editingQ.question,
         options: editingQ.options,
         correctAnswerIndex: editingQ.correctAnswerIndex,
@@ -192,7 +192,7 @@ export const McqGeneratorPage: React.FC = () => {
         difficulty: editingQ.difficulty,
         chapter: editingQ.chapter,
         topic: editingQ.topic,
-        pageReference: editingQ.pageReference ?? null,
+        sourcePage: editingQ.pageReference ?? null,
       });
       setEditingQ(null);
       await queryClient.invalidateQueries({ queryKey: ['mcq-set-detail', activeSetId] });
@@ -206,7 +206,7 @@ export const McqGeneratorPage: React.FC = () => {
 
   const handleDeleteQuestion = async (questionId: string) => {
     try {
-      await api.delete(`/mcqs/questions/${questionId}`);
+      await api.delete(`/mcq/questions/${questionId}`);
       await queryClient.invalidateQueries({ queryKey: ['mcq-set-detail', activeSetId] });
       await queryClient.invalidateQueries({ queryKey: ['mcq-sets'] });
       showToast({ kind: 'info', title: 'Question deleted' });
@@ -226,7 +226,7 @@ export const McqGeneratorPage: React.FC = () => {
 
   const handleDeleteSet = async (id: string) => {
     try {
-      await api.delete(`/mcqs/${id}`);
+      await api.delete(`/mcq/sets/${id}`);
       if (activeSetId === id) setActiveSetId('');
       await queryClient.invalidateQueries({ queryKey: ['mcq-sets'] });
       showToast({ kind: 'success', title: 'MCQ set deleted' });

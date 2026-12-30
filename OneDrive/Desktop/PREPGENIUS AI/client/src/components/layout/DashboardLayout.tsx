@@ -77,14 +77,11 @@ export const DashboardLayout: React.FC = () => {
 
   const { data: notifData } = useQuery({
     queryKey: ['notifications'],
-    queryFn: async () => {
-      const res = await api.get<{
-        notifications: NotificationItem[];
-        unreadCount: number;
-      }>('/notifications');
-      return res.data;
-    },
-    refetchInterval: 20_000,
+    queryFn: async () => ({
+      notifications: [] as NotificationItem[],
+      unreadCount: 0,
+    }),
+    staleTime: 60_000,
   });
 
   const { data: searchResults } = useQuery({

@@ -52,7 +52,7 @@ export const AnalysisPage: React.FC = () => {
   const { data: analyses = [] } = useQuery<DocumentAnalysis[]>({
     queryKey: ['analyses'],
     queryFn: async () => {
-      const res = await api.get<{ analyses: DocumentAnalysis[] }>('/analyses');
+      const res = await api.get<{ analyses: DocumentAnalysis[] }>('/analysis');
       return res.data.analyses;
     },
     refetchInterval: (query) => {
@@ -74,7 +74,7 @@ export const AnalysisPage: React.FC = () => {
   }>({
     queryKey: ['analysis-detail', activeAnalysisId],
     queryFn: async () => {
-      const res = await api.get(`/analyses/${activeAnalysisId}`);
+      const res = await api.get(`/analysis/${activeAnalysisId}`);
       return res.data;
     },
     enabled: Boolean(activeAnalysisId),
@@ -93,7 +93,7 @@ export const AnalysisPage: React.FC = () => {
     }
     setStarting(true);
     try {
-      const res = await api.post<{ analysis: DocumentAnalysis }>('/analyses', {
+      const res = await api.post<{ analysis: DocumentAnalysis }>('/analysis', {
         documentIds: selectedDocIds,
         title: sessionTitle.trim() || undefined,
       });
@@ -111,7 +111,7 @@ export const AnalysisPage: React.FC = () => {
 
   const handleDeleteAnalysis = async (id: string) => {
     try {
-      await api.delete(`/analyses/${id}`);
+      await api.delete(`/analysis/${id}`);
       if (activeAnalysisId === id) setActiveAnalysisId('');
       await queryClient.invalidateQueries({ queryKey: ['analyses'] });
       showToast({ kind: 'success', title: 'Analysis deleted' });

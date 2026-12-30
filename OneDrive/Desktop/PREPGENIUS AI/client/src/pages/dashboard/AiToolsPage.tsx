@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import {
   FileText,
   BookOpen,
@@ -48,7 +48,6 @@ const TOOL_CARDS: Array<{ id: ToolId; label: string; desc: string; icon: React.C
 
 export const AiToolsPage: React.FC = () => {
   const { showToast } = useToast();
-  const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
   const activeTool = (searchParams.get('tool') as ToolId) || 'study_notes';
 
@@ -67,9 +66,27 @@ export const AiToolsPage: React.FC = () => {
   const [chatInput, setChatInput] = useState('');
   const [chatMessages, setChatMessages] = useState<Array<{ role: 'user' | 'assistant'; text: string }>>([]);
 
-  // Ephemeral tool results (weak_topics, duplicate_detection)
+  // Ephemeral tool results & local tool output cache
   const [diagnosticResult, setDiagnosticResult] = useState<Record<string, unknown> | null>(null);
+  const [removedDuplicateIds, setRemovedDuplicateIds] = useState<string[]>([]);
+  const [removingDupId, setRemovingDupId] = useState<string | null>(null);
+
+  const handleRemoveDuplicate = async (duplicateId: string) => {
+    setRemovingDupId(duplicateId);
+    try {
+      await api.delete(`/mcq/questions/${duplicateId}`);
+      setRemovedDuplicateIds((prev) => (prev.includes(duplicateId) ? prev : [...prev, duplicateId]));
+      showToast({ kind: 'success', title: 'Duplicate question removed' });
+    } catch (err) {
+      showToast({ kind: 'error', title: 'Delete failed', message: getApiErrorMessage(err) });
+    } finally {
+      setRemovingDupId(null);
+    }
+  };
   const [duplicateResult, setDuplicateResult] = useState<Record<string, unknown> | null>(null);
+  const [toolOutputs, setToolOutputs] = useState<
+    Record<string, Array<{ _id: string; toolType: ToolId; title: string; payload: Record<string, unknown>; createdAt: string }>>
+  >({});
 
   const { data: documents = [] } = useQuery<StudyDocument[]>({
     queryKey: ['documents'],
@@ -82,21 +99,12 @@ export const AiToolsPage: React.FC = () => {
   const { data: mcqSets = [] } = useQuery<MCQSet[]>({
     queryKey: ['mcq-sets'],
     queryFn: async () => {
-      const res = await api.get<{ mcqSets: MCQSet[] }>('/mcqs');
+      const res = await api.get<{ mcqSets: MCQSet[] }>('/mcq/sets');
       return res.data.mcqSets;
     },
   });
 
-  const { data: outputs = [] } = useQuery<
-    Array<{ _id: string; toolType: ToolId; title: string; payload: Record<string, unknown>; createdAt: string }>
-  >({
-    queryKey: ['ai-tool-outputs', activeTool],
-    queryFn: async () => {
-      const res = await api.get(`/ai-tools/history?toolType=${activeTool}`);
-      return res.data.outputs;
-    },
-    enabled: !['study_assistant', 'weak_topics', 'duplicate_detection'].includes(activeTool),
-  });
+  const outputs = toolOutputs[activeTool] || [];
 
   const toggleDoc = (id: string) => {
     setSelectedDocIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
@@ -105,20 +113,21 @@ export const AiToolsPage: React.FC = () => {
   const runSelectedTool = async () => {
     setRunning(true);
     try {
+      let apiRes: { data: { output?: { toolType: ToolId; title: string; payload: Record<string, unknown> } } } | null = null;
       if (activeTool === 'study_notes') {
-        await api.post('/ai-tools/study-notes', { documentIds: selectedDocIds, focusTopic: focusTopic || undefined });
+        apiRes = await api.post('/ai-tools/study-notes', { documentIds: selectedDocIds, focusTopic: focusTopic || undefined });
       } else if (activeTool === 'chapter_summaries') {
-        await api.post('/ai-tools/chapter-summaries', { documentIds: selectedDocIds });
+        apiRes = await api.post('/ai-tools/chapter-summaries', { documentIds: selectedDocIds });
       } else if (activeTool === 'flashcards') {
-        await api.post('/ai-tools/flashcards', { documentIds: selectedDocIds, count: flashcardCount });
+        apiRes = await api.post('/ai-tools/flashcards', { documentIds: selectedDocIds, count: flashcardCount });
         setCardIndex(0);
         setCardFlipped(false);
       } else if (activeTool === 'important_questions') {
-        await api.post('/ai-tools/important-questions', { documentIds: selectedDocIds });
+        apiRes = await api.post('/ai-tools/important-questions', { documentIds: selectedDocIds });
       } else if (activeTool === 'pyq_analysis') {
-        await api.post('/ai-tools/pyq-analysis', { pyqDocumentId: pyqDocId, studyDocumentIds: selectedDocIds });
+        apiRes = await api.post('/ai-tools/pyq-analysis', { pyqDocumentId: pyqDocId, studyDocumentIds: selectedDocIds });
       } else if (activeTool === 'smart_revision') {
-        await api.post('/ai-tools/smart-revision', { documentIds: selectedDocIds });
+        apiRes = await api.post('/ai-tools/smart-revision', { documentIds: selectedDocIds });
       } else if (activeTool === 'weak_topics') {
         const res = await api.post('/ai-tools/weak-topics');
         setDiagnosticResult(res.data);
@@ -128,7 +137,19 @@ export const AiToolsPage: React.FC = () => {
         });
         setDuplicateResult(res.data);
       }
-      await queryClient.invalidateQueries({ queryKey: ['ai-tool-outputs', activeTool] });
+      if (apiRes?.data?.output) {
+        const item = {
+          _id: `${Date.now()}`,
+          toolType: activeTool,
+          title: apiRes.data.output.title,
+          payload: apiRes.data.output.payload,
+          createdAt: new Date().toISOString(),
+        };
+        setToolOutputs((prev) => ({
+          ...prev,
+          [activeTool]: [item, ...(prev[activeTool] || [])],
+        }));
+      }
       showToast({ kind: 'success', title: 'AI tool completed' });
     } catch (err) {
       showToast({ kind: 'error', title: 'Tool error', message: getApiErrorMessage(err) });
@@ -159,9 +180,11 @@ export const AiToolsPage: React.FC = () => {
     }
   };
 
-  const handleDeleteOutput = async (id: string) => {
-    await api.delete(`/ai-tools/history/${id}`);
-    await queryClient.invalidateQueries({ queryKey: ['ai-tool-outputs', activeTool] });
+  const handleDeleteOutput = (id: string) => {
+    setToolOutputs((prev) => ({
+      ...prev,
+      [activeTool]: (prev[activeTool] || []).filter((x) => x._id !== id),
+    }));
   };
 
   const latestOutput = outputs[0];
@@ -419,17 +442,30 @@ export const AiToolsPage: React.FC = () => {
               similarity: number;
               keep: { question: string };
               duplicate: { _id: string; question: string };
-            }>).map((pair, i) => (
-              <div key={i} className="p-4 rounded-xl glass-subtle space-y-2">
-                <Badge tone="amber">{pair.similarity}% similarity</Badge>
-                <p className="text-xs" style={{ color: 'var(--text-primary)' }}>
-                  <strong>Original:</strong> {pair.keep.question}
-                </p>
-                <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
-                  <strong>Duplicate:</strong> {pair.duplicate.question}
-                </p>
-              </div>
-            ))}
+            }>)
+              .filter((pair) => !removedDuplicateIds.includes(pair.duplicate._id))
+              .map((pair, i) => (
+                <div key={pair.duplicate._id || i} className="p-4 rounded-xl glass-subtle space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <Badge tone="amber">{pair.similarity}% similarity</Badge>
+                    <Button
+                      size="sm"
+                      variant="danger"
+                      isLoading={removingDupId === pair.duplicate._id}
+                      leftIcon={<Trash2 className="w-3.5 h-3.5" />}
+                      onClick={() => handleRemoveDuplicate(pair.duplicate._id)}
+                    >
+                      Remove Duplicate
+                    </Button>
+                  </div>
+                  <p className="text-xs" style={{ color: 'var(--text-primary)' }}>
+                    <strong>Original:</strong> {pair.keep.question}
+                  </p>
+                  <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
+                    <strong>Duplicate:</strong> {pair.duplicate.question}
+                  </p>
+                </div>
+              ))}
         </GlassCard>
       )}
 
@@ -535,6 +571,30 @@ export const AiToolsPage: React.FC = () => {
                         <li key={i}>{kp}</li>
                       ))}
                     </ul>
+                    {Array.isArray(sec.definitions) && sec.definitions.length > 0 && (
+                      <div className="pt-2 border-t" style={{ borderColor: 'var(--border-subtle)' }}>
+                        <p className="text-[11px] font-semibold uppercase tracking-wider text-cyan-400 mb-1">
+                          Key Definitions
+                        </p>
+                        <ul className="list-disc pl-4 space-y-1 text-xs" style={{ color: 'var(--text-secondary)' }}>
+                          {sec.definitions.map((def, i) => (
+                            <li key={i}>{def}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+                    {Array.isArray(sec.formulasOrRules) && sec.formulasOrRules.length > 0 && (
+                      <div className="pt-2 border-t" style={{ borderColor: 'var(--border-subtle)' }}>
+                        <p className="text-[11px] font-semibold uppercase tracking-wider text-amber-300 mb-1">
+                          Formulas &amp; Rules
+                        </p>
+                        <ul className="list-disc pl-4 space-y-1 text-xs font-mono-num" style={{ color: 'var(--text-primary)' }}>
+                          {sec.formulasOrRules.map((rule, i) => (
+                            <li key={i}>{rule}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
                   </div>
                 ))}
             </div>

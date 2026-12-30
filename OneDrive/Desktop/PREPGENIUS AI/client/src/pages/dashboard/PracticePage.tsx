@@ -47,7 +47,7 @@ export const PracticePage: React.FC = () => {
   const { data: mcqSets = [] } = useQuery<MCQSet[]>({
     queryKey: ['mcq-sets'],
     queryFn: async () => {
-      const res = await api.get<{ mcqSets: MCQSet[] }>('/mcqs');
+      const res = await api.get<{ mcqSets: MCQSet[] }>('/mcq/sets');
       return res.data.mcqSets.filter((s) => s.status === 'completed');
     },
   });
@@ -150,7 +150,7 @@ export const PracticePage: React.FC = () => {
 
   const handleSaveQuestion = async (questionId: string) => {
     try {
-      const res = await api.post<{ saved: boolean }>('/saved-questions/toggle', { questionId });
+      const res = await api.post<{ saved: boolean }>(`/mcq/questions/${questionId}/save`, {});
       showToast({ kind: 'info', title: res.data.saved ? 'Question bookmarked' : 'Bookmark removed' });
     } catch (err) {
       showToast({ kind: 'error', title: 'Action failed', message: getApiErrorMessage(err) });
@@ -235,13 +235,15 @@ export const PracticePage: React.FC = () => {
                         {att.title}
                       </p>
                       <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                        {att.status === 'completed'
-                          ? `${att.correctCount}/${att.totalQuestions} correct • ${formatClock(att.timeTakenSeconds)}`
+                        {att.status !== 'in_progress'
+                          ? `${att.correctCount}/${att.totalQuestions} correct • ${formatClock(att.timeTakenSeconds)}${
+                              att.status === 'expired' ? ' • Expired' : ''
+                            }`
                           : 'In Progress — Resume'}
                       </p>
                     </div>
                     <Badge tone={att.status === 'in_progress' ? 'cyan' : att.percentage >= 60 ? 'emerald' : 'amber'}>
-                      {att.status === 'completed' ? `${att.percentage}%` : 'Resume'}
+                      {att.status !== 'in_progress' ? `${att.percentage}%` : 'Resume'}
                     </Badge>
                   </div>
                 ))}
@@ -254,7 +256,7 @@ export const PracticePage: React.FC = () => {
   }
 
   // Mode 2: Result & Answer Review Screen
-  if (activeAttempt.status === 'completed') {
+  if (activeAttempt.status === 'completed' || activeAttempt.status === 'expired') {
     const filteredReview = activeAttempt.answers.filter((a) => {
       if (reviewFilter === 'correct') return a.isCorrect;
       if (reviewFilter === 'incorrect') return a.selectedIndex !== null && !a.isCorrect;
@@ -458,15 +460,17 @@ export const PracticePage: React.FC = () => {
               </span>
             </div>
             <button
-              onClick={() =>
-                setLocalAnswers((prev) => ({
-                  ...prev,
+              onClick={() => {
+                const next = {
+                  ...localAnswers,
                   [currentQ.questionId]: {
                     ...currentState,
                     isMarkedForReview: !currentState.isMarkedForReview,
                   },
-                }))
-              }
+                };
+                setLocalAnswers(next);
+                schedulePracticeAutoSave(activeAttempt._id, next);
+              }}
               className={`inline-flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-xl border cursor-pointer ${
                 currentState.isMarkedForReview
                   ? 'bg-amber-500/20 border-amber-400/50 text-amber-300'
@@ -490,15 +494,17 @@ export const PracticePage: React.FC = () => {
               return (
                 <button
                   key={idx}
-                  onClick={() =>
-                    setLocalAnswers((prev) => ({
-                      ...prev,
+                  onClick={() => {
+                    const next = {
+                      ...localAnswers,
                       [currentQ.questionId]: {
                         ...currentState,
                         selectedIndex: idx,
                       },
-                    }))
-                  }
+                    };
+                    setLocalAnswers(next);
+                    schedulePracticeAutoSave(activeAttempt._id, next);
+                  }}
                   className={`w-full text-left px-4 py-3.5 rounded-xl border text-sm transition-all cursor-pointer flex items-center gap-3 ${
                     selected ? 'border-violet-400 bg-violet-500/18' : 'glass-subtle hover:bg-white/10'
                   }`}
@@ -529,12 +535,14 @@ export const PracticePage: React.FC = () => {
             <Button
               variant="ghost"
               size="sm"
-              onClick={() =>
-                setLocalAnswers((prev) => ({
-                  ...prev,
+              onClick={() => {
+                const next = {
+                  ...localAnswers,
                   [currentQ.questionId]: { ...currentState, selectedIndex: null },
-                }))
-              }
+                };
+                setLocalAnswers(next);
+                schedulePracticeAutoSave(activeAttempt._id, next);
+              }}
             >
               Clear Choice
             </Button>
@@ -595,3 +603,25 @@ export const PracticePage: React.FC = () => {
     </div>
   );
 };
+
+const practiceSaveTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
+function schedulePracticeAutoSave(
+  attemptId: string,
+  answersMap: Record<string, { selectedIndex: number | null; isMarkedForReview: boolean }>
+) {
+  const existing = practiceSaveTimers.get(attemptId);
+  if (existing) clearTimeout(existing);
+  const timer = setTimeout(() => {
+    practiceSaveTimers.delete(attemptId);
+    const answers = Object.entries(answersMap).map(([questionId, state]) => ({
+      questionId,
+      selectedIndex: state.selectedIndex,
+      isMarkedForReview: state.isMarkedForReview,
+    }));
+    void api.patch(`/practice/${attemptId}/answers`, { answers }).catch(() => {
+      // Submitting still sends all local answers; ignore transient/locked auto-save responses.
+    });
+  }, 450);
+  practiceSaveTimers.set(attemptId, timer);
+}

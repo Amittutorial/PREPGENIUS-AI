@@ -10,7 +10,8 @@ import { api, getApiErrorMessage } from '../lib/api';
 
 export const ResetPasswordPage: React.FC = () => {
   const [searchParams] = useSearchParams();
-  const token = searchParams.get('token') || '';
+  const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+  const token = searchParams.get('token') || hashParams.get('access_token') || '';
   const navigate = useNavigate();
   const { refreshUser } = useAuth();
   const { showToast } = useToast();
@@ -37,7 +38,7 @@ export const ResetPasswordPage: React.FC = () => {
     }
     setSubmitting(true);
     try {
-      await api.post('/auth/reset-password', { token, password });
+      await api.post('/auth/reset-password', { accessToken: token, password });
       await refreshUser();
       showToast({ kind: 'success', title: 'Password updated', message: 'You are now signed in.' });
       navigate('/dashboard');

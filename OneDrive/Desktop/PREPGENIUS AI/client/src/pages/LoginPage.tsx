@@ -31,6 +31,8 @@ export const LoginPage: React.FC = () => {
     staleTime: 60_000,
   });
 
+  const showGoogleButton = providers?.google || (providers as { googleOAuth?: boolean } | undefined)?.googleOAuth;
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
@@ -47,7 +49,7 @@ export const LoginPage: React.FC = () => {
   };
 
   const handleGoogleLogin = () => {
-    window.location.href = `${import.meta.env.VITE_API_URL || '/api'}/auth/google`;
+    window.location.href = `${import.meta.env.VITE_API_URL || '/api/v1'}/auth/google?mode=redirect`;
   };
 
   return (
@@ -111,7 +113,7 @@ export const LoginPage: React.FC = () => {
           Sign In
         </Button>
 
-        {providers?.google && (
+        {showGoogleButton && (
           <>
             <div className="relative py-2 flex items-center">
               <div className="flex-grow border-t" style={{ borderColor: 'var(--border-subtle)' }} />

@@ -4,6 +4,7 @@ import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { ChevronLeft, ChevronRight, ZoomIn, ZoomOut, Loader2 } from 'lucide-react';
 import { Modal } from '../ui/Modal';
 import { Button } from '../ui/Button';
+import { getStoredAccessToken } from '../../lib/api';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
@@ -39,9 +40,11 @@ export const PdfPreviewModal: React.FC<PdfPreviewModalProps> = ({
 
     (async () => {
       try {
-        const apiBase = import.meta.env.VITE_API_URL || '/api';
+        const apiBase = import.meta.env.VITE_API_URL || '/api/v1';
+        const token = getStoredAccessToken();
         const resp = await fetch(`${apiBase}/documents/${documentId}/file`, {
           credentials: 'include',
+          headers: token ? { Authorization: `Bearer ${token}` } : undefined,
         });
         if (!resp.ok) throw new Error('Unable to load PDF preview');
         const arrayBuffer = await resp.arrayBuffer();
